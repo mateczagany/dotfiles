@@ -11,11 +11,24 @@
 # the path of the repo git asks about.
 
 # The token of the first owner in the arguments that has its own, or nothing.
-# Each argument is split at "/" and ":", so URLs and OWNER/REPO both work.
+# Each argument is split at "/", ":" and "=", so URLs, OWNER/REPO and
+# --repo=OWNER/REPO all work.
+#
+# An argument that is a file here names no owner. Repos sit at their Mac paths,
+# and a folder there can be called like an owner (~/dev/acme/other-repo), which
+# would give that repo acme's token. "/repos/acme/api" still counts: it is an
+# API path, and no folder /repos/acme exists.
 token_for() {
-  for c in $(printf '%s\n' "$@" | tr '/:' '\n\n' | tr '[:lower:]' '[:upper:]' | sed 's/[^A-Z0-9]/_/g'); do
-    eval "t=\${GH_TOKEN_$c:-}"
-    if [ -n "$t" ]; then printf '%s\n' "$t"; return; fi
+  for a in "$@"; do
+    f=${a#--*=}; f=${f#*=@}; f=${f#@}   # the path in --flag=PATH, field=@PATH, @PATH
+    case $f in
+      /*) [ -e "$f" ] || [ -d "${f%/*}" ] ;;
+      *) [ -e "$f" ] ;;
+    esac 2>/dev/null && continue
+    for c in $(printf '%s\n' "$a" | tr '/:=' '\n\n\n' | tr '[:lower:]' '[:upper:]' | sed 's/[^A-Z0-9]/_/g'); do
+      eval "t=\${GH_TOKEN_$c:-}"
+      if [ -n "$t" ]; then printf '%s\n' "$t"; return; fi
+    done
   done
 }
 

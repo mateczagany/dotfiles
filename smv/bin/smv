@@ -110,6 +110,8 @@ wanted() {  # ROOT
   local -a paths modes lates
   roots=$(roots "$root")
   printf '%s\n' "$CFG/shared:/opt/smv:ro" "$HOME/.claude/skills:/opt/claude-skills:ro"
+  # The commit-signing key, if you exported one; setup.d/gpg.sh imports it.
+  [ ! -d "$HOME/.config/smv-gpg" ] || printf '%s\n' "$HOME/.config/smv-gpg:/opt/smv-gpg:ro"
   # Claude's memory for this repo, shared with Claude on the Mac; setup.d/memory.sh
   # links it into ~/.claude in the machine.
   mem=$(memory_dir "$root")

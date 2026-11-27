@@ -43,6 +43,8 @@ echo '@~/.config/smv/shared/CLAUDE.global.md' > ~/.claude/CLAUDE.md
 git config --global core.excludesFile '~/.config/smv/shared/gitignore'
 ```
 
+Optional: sign commits made in the machines (see [Commit signing](#commit-signing)).
+
 Keep the `~/.config/smv` link for good. Existing machines store the full path of `~/.config/smv/shared` as a mount, and smolvm won't start a machine whose mount folder is gone.
 
 ## What's here
@@ -68,8 +70,9 @@ Keep the `~/.config/smv` link for good. Existing machines store the full path of
 | `shared/zshrc` | `~/.zshrc` in the machines: sources this repo's `.zshrc`, with stand-ins for the macOS commands it calls |
 | `shared/bin/`, `shared/nvim-clipboard.lua` | `pbcopy` and `pbpaste` for the machines, and nvim's clipboard there (see below) |
 | `shared/bin/gh` | `gh` in the machines, and git's credential helper there: picks the GitHub token by the repo's owner |
+| `shared/setup.d/gpg.sh` | Imports the key in `~/.config/smv-gpg` and turns on commit signing (see [Commit signing](#commit-signing)) |
 
-Not in this folder, on purpose: Keychain items, each repo's `.git/info/exclude`, and anything inside the machines.
+Not in this folder, on purpose: Keychain items, the signing key in `~/.config/smv-gpg`, each repo's `.git/info/exclude`, and anything inside the machines.
 
 ## Daily use
 
@@ -144,8 +147,8 @@ A mount alone doesn't make Claude look there. Claude reads a `CLAUDE.md` in ever
 - Temurin 21, Maven, Python 3.14 with `uv`, `sqlite3`, `duckdb` (the latest CLI from GitHub, for Parquet), Docker (daemon inside the machine; `docker`, `docker compose` and Testcontainers work without sudo), `gh` from `setup.d/github.sh`.
 - Network: the internet is open; LAN, VPN ranges and the Mac's own ports are closed (`block_private`).
 - `CLAUDE_CODE_OAUTH_TOKEN` and `GH_TOKEN` hold the tokens from Keychain. `smv` reads them each time it starts Claude or a shell in a machine, so nothing in the machine stores them.
-- Each Keychain item named `github-readonly-<owner>` arrives as `GH_TOKEN_<OWNER>`. `gh` in a machine is `shared/bin/gh`, which sets `GH_TOKEN` to the token of the first owner it finds in its arguments (`acme/api`, a URL, `repos/acme/api/pulls`), or else in the remotes of the repo it runs in, and then runs the real `gh`. git asks the same script for credentials and gets the token for the owner in the URL. Without a token of its own, an owner gets `GH_TOKEN`.
-- Mounts: the repo (or its group's folders) at its Mac path, `shared/` at `/opt/smv`, `~/.claude/skills` at `/opt/claude-skills`, the repo's Claude memory folder read-write at its Mac path, plus the folders in `ro-mounts`, `rw-mounts` and their `.local` versions that apply to this repo, at their Mac paths.
+- Each Keychain item named `github-readonly-<owner>` arrives as `GH_TOKEN_<OWNER>`. `gh` in a machine is `shared/bin/gh`, which sets `GH_TOKEN` to the token of the first owner it finds in its arguments (`acme/api`, a URL, `repos/acme/api/pulls`), or else in the remotes of the repo it runs in, and then runs the real `gh`. An argument that is a file in the machine names no owner, so a repo under `~/dev/acme` doesn't get acme's token for that reason. git asks the same script for credentials and gets the token for the owner in the URL. Without a token of its own, an owner gets `GH_TOKEN`.
+- Mounts: the repo (or its group's folders) at its Mac path, `shared/` at `/opt/smv`, `~/.claude/skills` at `/opt/claude-skills`, `~/.config/smv-gpg` at `/opt/smv-gpg` if it exists, the repo's Claude memory folder read-write at its Mac path, plus the folders in `ro-mounts`, `rw-mounts` and their `.local` versions that apply to this repo, at their Mac paths.
 - A SQLite database in WAL mode won't open from a read-only mount the usual way: SQLite needs to create its `-shm` file next to it. `sqlite3 'file:PATH?immutable=1'` works, and `shared/CLAUDE.md` tells Claude so. It reads only the main file, so writes a Mac program still holds in the `-wal` file don't show up until that program checkpoints or closes the database.
 - `smv sh` opens zsh with this repo's `.zshrc` and nvim with its `nvim/` config, both read from the `~/dev/repos/dotfiles` mount, so an edit on the Mac shows up at the next shell or nvim start. A machine's first start runs `shell-setup`, which installs oh-my-zsh with the theme and plugins the `.zshrc` loads, Neovim from GitHub (the config needs 0.12, Ubuntu has 0.11), and nvim's plugins and treesitter parsers. Every `smv sh` runs it again, so whatever failed at the first start gets installed then.
 - The prompt uses `.p10k.zsh` from this repo if there is one, and p10k's defaults otherwise. Either way it starts with the machine's name (`cc-<repo>`) in yellow, set in `shared/zshrc`, so a machine shell doesn't look like the Mac's.
@@ -159,6 +162,25 @@ A mount alone doesn't make Claude look there. Claude reads a `CLAUDE.md` in ever
 4. imports `CLAUDE.global.md` and `CLAUDE.md` from `/opt/smv`
 5. runs every `setup.d/*.sh`; a failing one prints a line and Claude starts anyway. `home-links.sh` links each folder mounted from your Mac home at the same place under `/home/dev`, so `~/…` paths mean the same thing on both sides, and `memory.sh` points Claude's memory folder at the Mac's
 6. starts Claude on Opus at `xhigh` effort; `/model` and `/effort` change one session only
+
+## Commit signing
+
+git in the machines signs commits and tags with a GPG subkey you export for them. Make a signing-only subkey on the Mac and export it without a passphrase, since Claude commits with no terminal to type one into:
+
+```bash
+gpg --quick-add-key <PRIMARY-FPR> ed25519 sign 1y      # prints nothing; the new subkey is the last ssb in --list-keys
+gpg --list-keys --with-subkey-fingerprints <PRIMARY-FPR>
+mkdir -p -m 700 ~/.config/smv-gpg
+# The "!" exports only that subkey
+gpg --armor --export-secret-subkeys '<SUBKEY-FPR>!' > ~/.config/smv-gpg/key.asc
+gpg --armor --export <PRIMARY-FPR> | pbcopy             # if GitHub doesn't have the new subkey yet: add the key again in Settings > SSH and GPG keys
+```
+
+`smv` mounts `~/.config/smv-gpg` read-only at `/opt/smv-gpg` in every machine if the folder exists. `setup.d/gpg.sh` imports every file in it into the machine's own keyring (a read-only `~/.gnupg` won't do: gpg writes its agent socket and lock files there), picks the newest unexpired subkey that can sign, or the primary key if it can, and sets `user.signingkey` (with a `!`), `commit.gpgsign` and `tag.gpgsign` in the machine's `~/.gitconfig`. With no key there, it unsets those three, so commits still go through unsigned.
+
+GitHub shows a commit as Verified only if its author email is on the key and on your GitHub account. The machines take `user.name` and `user.email` from the repo's git config on the Mac when `smv` creates them.
+
+To change the key, replace `key.asc` and start Claude again: the script imports whatever subkey it hasn't seen. Revoking the subkey on the Mac and pushing the updated public key to GitHub stops it from verifying, without touching your primary key.
 
 ## Claude memory
 
@@ -192,6 +214,7 @@ Claude working in this repo's own machine (`cc-dotfiles`) edits the live files e
 
 - The Claude and GitHub tokens are in the environment of Claude and of every shell `smv` opens in a machine. The agent can read them and send them anywhere on the internet. Keep the GitHub token read-only and limited to the repos it needs.
 - The machines have no SSH keys; you push from the Mac.
+- A signing key in `~/.config/smv-gpg` is readable by Claude in every machine, which can sign anything as you with it or send it out. Use a subkey you can revoke on its own (see [Commit signing](#commit-signing)), never your primary key.
 - Repos in one [machine group](#machine-groups) aren't isolated from each other. Claude working in one can write another's `.git/hooks` and `.git/config`, which run commands on the Mac at your next git command in that repo.
 - Credentials for private Maven or Gradle repositories, if needed, live inside the machine where the agent can read them.
 - Each machine can write its repo's Claude memory folder on the Mac, which Claude on the Mac reads. See [Claude memory](#claude-memory) for what the memory guard catches and what it doesn't.
@@ -200,7 +223,7 @@ Claude working in this repo's own machine (`cc-dotfiles`) edits the live files e
 
 | Symptom | Fix |
 | --- | --- |
-| Start fails with "agent did not become ready" | A mount folder is gone (a repo renamed, the `~/.config/smv` link removed). Restore it, or `smolvm machine delete --name cc-<old> --force` |
+| Start fails with "agent did not become ready" | A mount folder is gone (a repo renamed, the `~/.config/smv` link or `~/.config/smv-gpg` removed). To stop signing, empty `~/.config/smv-gpg` and keep the folder. Restore it, or `smolvm machine delete --name cc-<old> --force` |
 | Start fails with "boot process was killed by SIGABRT" or "boot process exited" | The machine is configured with more mounts than it can boot with (`smolvm machine ls -v` lists them). Lower `SMV_MAX_MOUNTS`, then `smv rm && smv up` |
 | `smv`: "is outside … so the machine can't see it" | Move the worktree under `.worktrees/`, or put both folders in one [machine group](#machine-groups) |
 | Claude asks to log in, or 401 | The token expired: `claude setup-token`, store it again with `security add-generic-password -U …`, then start Claude again |
@@ -214,4 +237,6 @@ Claude working in this repo's own machine (`cc-dotfiles`) edits the live files e
 | Writes to the repo fail with "Operation not permitted" | The uid in the Smolfile isn't `id -u` on the Mac |
 | `memory.sh: both this machine and the Mac have …` | Merge the files it names from the machine's folder into the Mac's, delete the machine's folder (both paths are in the message), then start Claude again |
 | A Mac Claude session warns "smv memory guard: deleted …" | A machine put a symlink or special file in that memory folder. The path names the repo; check what that repo's machine was doing |
+| Commits in a machine fail with "gpg failed to sign the data" | `git commit` with `GIT_TRACE=1`, or `echo x \| gpg --clearsign` in `smv sh`; a key with a passphrase can't sign there, so export it without one |
+| `gpg.sh: no key that can sign` | The file in `~/.config/smv-gpg` holds no unexpired subkey with the sign capability (`gpg --show-keys` on the Mac lists them with `[S]`) |
 | `install.sh`: "skip … memory guard hook not added" | The reason is on the same line. Fix it and run `install.sh` again |

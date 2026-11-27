@@ -10,6 +10,7 @@ volumes = ["/var/lib/docker", "/var/lib/containerd"]   # Docker's data on the ma
 env = [
   "PATH=/home/dev/.local/bin:/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
   "PIP_BREAK_SYSTEM_PACKAGES=1",
+  "PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright",   # shared by root's install and dev's scripts
 ]
 
 # The workload, as root on every start: keeps dockerd running and the machine up.
@@ -17,9 +18,14 @@ entrypoint = ["/bin/sh", "-c"]
 cmd = ["while true; do if command -v dockerd >/dev/null && ! pgrep -x dockerd >/dev/null; then rm -f /var/run/docker.pid; dockerd --group dev >>/var/log/dockerd.log 2>&1 & fi; sleep 5; done"]
 
 init = [
-  "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -yqq git curl zip unzip ca-certificates openssh-client ripgrep jq less procps sqlite3 sudo maven openjdk-17-jdk-headless python3 python3-venv python3-pip docker.io docker-compose-v2 docker-buildx zsh tree-sitter-cli >/dev/null",
+  "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -yqq git curl zip unzip ca-certificates openssh-client ripgrep jq less procps sqlite3 sudo maven openjdk-17-jdk-headless python3 python3-venv python3-pip docker.io docker-compose-v2 docker-buildx gnupg zsh tree-sitter-cli >/dev/null",
   # DuckDB's CLI, for Parquet files (not in apt). Parquet and JSON support are built in.
   "curl -fsSL https://github.com/duckdb/duckdb/releases/latest/download/duckdb-cli-linux-$(dpkg --print-architecture).tar.gz | tar -xz -C /usr/local/bin duckdb",
+  # Headless Chromium, so Claude can screenshot the pages it builds. Ubuntu's chromium is a snap stub
+  # and Google ships no arm64 Linux Chrome, so this is Playwright's build plus its apt deps and fonts.
+  # The Python package comes from the same pip install, so its version matches the browser.
+  "pip3 install -q --root-user-action=ignore playwright && PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright playwright install --with-deps chromium >/dev/null",
+  "for n in chromium chromium-browser google-chrome chrome; do ln -sf /opt/ms-playwright/chromium-*/chrome-linux*/chrome /usr/local/bin/$n; done",
   "useradd -m -s /bin/bash -u 501 dev && usermod -aG docker dev && echo 'dev ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/dev",   # 501 = id -u on your Mac
   "git config --system --add safe.directory '*'",
   "runuser -l dev -c 'curl -fsSL https://claude.ai/install.sh | bash'",
