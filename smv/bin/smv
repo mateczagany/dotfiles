@@ -101,6 +101,23 @@ memory_dir() {  # ROOT
   if [ "${#key}" -le 200 ]; then printf '%s/.claude/projects/%s/memory\n' "$HOME" "$key"; fi
 }
 
+# Maven's settings for the machines. smolvm mounts folders only, and ~/.m2 also
+# holds the Mac's local repository, so the machines get a copy of
+# ~/.m2/settings.xml in a folder of its own, made again each time smv opens a
+# machine if the file changed. setup.d/maven.sh links it into ~/.m2 there.
+M2_DIR="$HOME/.config/smv-m2"
+
+sync_m2() {
+  local src="$HOME/.m2/settings.xml" dst="$M2_DIR/settings.xml"
+  mkdir -p -m 700 "$M2_DIR"                        # a mount source: it must exist
+  if [ ! -f "$src" ]; then rm -f "$dst"; return 0; fi
+  if cmp -s "$src" "$dst"; then return 0; fi
+  # Written next to it and renamed, so Maven in a machine never reads half a file.
+  if (umask 077 && cp "$src" "$dst.$$") && mv -f "$dst.$$" "$dst"; then return 0; fi
+  rm -f "$dst.$$"
+  echo "smv: could not copy $src to $dst; the machines keep the copy they have" >&2
+}
+
 # The mounts ROOT's machine should have, one HOST:GUEST:MODE per line. The order
 # counts twice. A machine is configured with the first MAX_MOUNTS, so what its
 # first start needs comes before a group's many folders. And a folder comes
@@ -112,6 +129,8 @@ wanted() {  # ROOT
   printf '%s\n' "$CFG/shared:/opt/smv:ro" "$HOME/.claude/skills:/opt/claude-skills:ro"
   # The commit-signing key, if you exported one; setup.d/gpg.sh imports it.
   [ ! -d "$HOME/.config/smv-gpg" ] || printf '%s\n' "$HOME/.config/smv-gpg:/opt/smv-gpg:ro"
+  # The copy of ~/.m2/settings.xml that sync_m2 keeps; setup.d/maven.sh links it.
+  [ ! -d "$M2_DIR" ] || printf '%s\n' "$M2_DIR:/opt/smv-m2:ro"
   # Claude's memory for this repo, shared with Claude on the Mac; setup.d/memory.sh
   # links it into ~/.claude in the machine.
   mem=$(memory_dir "$root")
@@ -257,6 +276,7 @@ up() {  # DIR -> prints the machine name once it answers
   root=$(repo_root "$1"); name=$(machine_name "$root")
   mem=$(memory_dir "$root")
   mkdir -p "$HOME/.claude/skills" ${mem:+"$mem"}   # mount sources must exist
+  sync_m2
   lock "$name"
   # in_vm calls this as $(up ...), where bash ignores set -e, so check each step.
   if [ -z "$(state "$name")" ]; then
