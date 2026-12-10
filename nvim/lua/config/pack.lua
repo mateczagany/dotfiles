@@ -38,7 +38,7 @@ vim.api.nvim_create_autocmd("PackChanged", {
 })
 
 vim.pack.add({
-  { src = "https://github.com/catppuccin/nvim", name = "catppuccin" },
+  { src = "https://github.com/projekt0n/github-nvim-theme", name = "github-theme" },
   "https://github.com/folke/snacks.nvim",
   "https://github.com/folke/which-key.nvim",
   "https://github.com/max397574/better-escape.nvim",
@@ -51,22 +51,9 @@ vim.pack.add({
   "https://github.com/stevearc/conform.nvim",
 }, { confirm = false })
 
-require("catppuccin").setup({
-  integrations = {
-    treesitter = true,
-    native_lsp = {
-      enabled = true,
-      underlines = {
-        errors = { "undercurl" },
-        hints = { "undercurl" },
-        information = { "undercurl" },
-        warnings = { "undercurl" },
-      },
-    },
-  },
-})
+require("github-theme").setup({})
 
-vim.cmd.colorscheme("catppuccin-mocha")
+vim.cmd.colorscheme("github_dark_default")
 
 require("better_escape").setup()
 require("snacks").setup({

@@ -1,0 +1,102 @@
+# GitHub Dark Default, colors taken from projekt0n/github-nvim-theme
+# (lua/github-theme/palette/github_dark_default.lua).
+k9s:
+  body:
+    fgColor: '#e6edf3'
+    bgColor: '#0d1117'
+    logoColor: '#bc8cff'
+  prompt:
+    fgColor: '#e6edf3'
+    bgColor: '#161b22'
+    suggestColor: '#58a6ff'
+  help:
+    fgColor: '#e6edf3'
+    bgColor: '#0d1117'
+    sectionColor: '#3fb950'
+    keyColor: '#58a6ff'
+    numKeyColor: '#ffa657'
+  frame:
+    title:
+      fgColor: '#79c0ff'
+      bgColor: '#0d1117'
+      highlightColor: '#ff7b72'
+      counterColor: '#d29922'
+      filterColor: '#3fb950'
+    border:
+      fgColor: '#30363d'
+      focusColor: '#2f81f7'
+    menu:
+      fgColor: '#e6edf3'
+      keyColor: '#58a6ff'
+      numKeyColor: '#ffa657'
+    crumbs:
+      fgColor: '#0d1117'
+      bgColor: '#58a6ff'
+      activeColor: '#d2a8ff'
+    status:
+      newColor: '#58a6ff'
+      modifyColor: '#d2a8ff'
+      addColor: '#3fb950'
+      pendingColor: '#d29922'
+      errorColor: '#f85149'
+      highlightColor: '#76e3ea'
+      killColor: '#bc8cff'
+      completedColor: '#6e7681'
+  info:
+    fgColor: '#ffa657'
+    sectionColor: '#e6edf3'
+  views:
+    table:
+      fgColor: '#e6edf3'
+      bgColor: '#0d1117'
+      cursorFgColor: '#e6edf3'
+      cursorBgColor: '#1f3a5f'
+      markColor: '#e3b341'
+      header:
+        fgColor: '#d29922'
+        bgColor: '#0d1117'
+        sorterColor: '#76e3ea'
+    xray:
+      fgColor: '#e6edf3'
+      bgColor: '#0d1117'
+      cursorColor: '#1f3a5f'
+      cursorTextColor: '#e6edf3'
+      graphicColor: '#bc8cff'
+    charts:
+      bgColor: '#0d1117'
+      chartBgColor: '#0d1117'
+      dialBgColor: '#0d1117'
+      defaultDialColors:
+        - '#3fb950'
+        - '#f85149'
+      defaultChartColors:
+        - '#3fb950'
+        - '#f85149'
+      resourceColors:
+        cpu:
+          - '#bc8cff'
+          - '#58a6ff'
+        mem:
+          - '#d29922'
+          - '#ffa657'
+    yaml:
+      keyColor: '#79c0ff'
+      valueColor: '#a5d6ff'
+      colonColor: '#8b949e'
+    logs:
+      fgColor: '#e6edf3'
+      bgColor: '#0d1117'
+      indicator:
+        fgColor: '#d2a8ff'
+        bgColor: '#0d1117'
+        toggleOnColor: '#3fb950'
+        toggleOffColor: '#8b949e'
+  dialog:
+    fgColor: '#e6edf3'
+    bgColor: '#161b22'
+    buttonFgColor: '#e6edf3'
+    buttonBgColor: '#21262d'
+    buttonFocusFgColor: '#ffffff'
+    buttonFocusBgColor: '#238636'
+    labelFgColor: '#ffa657'
+    fieldFgColor: '#e6edf3'
