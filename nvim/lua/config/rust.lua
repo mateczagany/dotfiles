@@ -20,7 +20,7 @@ vim.g.rustaceanvim = {
     on_attach = function(_, bufnr)
       vim.keymap.set("n", "<leader>cR", function()
         vim.cmd.RustLsp("codeAction")
-      end, { buffer = bufnr, desc = "Rust Code Action" })
+      end, { buf = bufnr, desc = "Rust Code Action" })
     end,
     default_settings = {
       ["rust-analyzer"] = {
@@ -31,14 +31,12 @@ vim.g.rustaceanvim = {
             "unresolved-proc-macro",
           },
         },
-        checkOnSave = {
-          allFeatures = true,
+        check = {
           command = "clippy",
           extraArgs = { "--no-deps" },
         },
         cargo = {
-          allFeatures = true,
-          loadOutDirsFromCheck = true,
+          features = "all",
           buildScripts = {
             enable = true,
           },
@@ -51,7 +49,7 @@ vim.g.rustaceanvim = {
           },
         },
         files = {
-          excludeDirs = {
+          exclude = {
             ".direnv",
             ".git",
             ".github",

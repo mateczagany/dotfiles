@@ -22,6 +22,14 @@ map("n", "<leader>Y", '"+Y', { desc = "Yank line to system clipboard" })
 
 map("n", "Q", "<nop>")
 
+-- <C-l> goes to tmux-navigator below, which hides Nvim's default CTRL-L. This is that
+-- default without the redraw: it clears search highlight and, on 0.13, multicursors.
+map("n", "<Esc>", function()
+  vim.cmd.nohlsearch()
+  local multicursor = vim.api.nvim_create_namespace("nvim.multicursor")
+  vim.api.nvim_buf_clear_namespace(0, multicursor, 0, -1)
+end, { desc = "Clear search highlight and multicursors" })
+
 map("n", "<leader>bb", "<cmd>bprevious<cr>", { desc = "Previous buffer" })
 map("n", "<leader>bn", "<cmd>bnext<cr>", { desc = "Next buffer" })
 

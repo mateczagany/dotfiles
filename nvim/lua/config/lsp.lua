@@ -5,13 +5,28 @@ vim.diagnostic.config({
   float = { border = "rounded" },
 })
 
+-- Nvim's default gr* maps are global. While they exist, the buffer-local gr below waits
+-- for 'timeoutlen' before it runs.
+for _, lhs in ipairs({ "grr", "gri", "gra", "grn", "grt", "grx" }) do
+  pcall(vim.keymap.del, "n", lhs)
+end
+
+local function jump_diagnostic(count)
+  vim.diagnostic.jump({
+    count = count,
+    on_jump = function(_, bufnr)
+      vim.diagnostic.open_float({ bufnr = bufnr, scope = "cursor", focus = false })
+    end,
+  })
+end
+
 vim.api.nvim_create_autocmd("LspAttach", {
   group = lsp_group,
   callback = function(ev)
     local client = assert(vim.lsp.get_client_by_id(ev.data.client_id))
 
     local map = function(lhs, rhs, desc)
-      vim.keymap.set("n", lhs, rhs, { buffer = ev.buf, desc = desc })
+      vim.keymap.set("n", lhs, rhs, { buf = ev.buf, desc = desc })
     end
 
     map("K", vim.lsp.buf.hover, "Hover")
@@ -30,22 +45,13 @@ vim.api.nvim_create_autocmd("LspAttach", {
       end
     end, "Format")
     map("<leader>la", vim.lsp.buf.code_action, "Code Action")
-    map("<leader>lk", function()
-      vim.diagnostic.jump({ count = -1, float = true })
-    end, "Prev Diagnostic")
-    map("<leader>lj", function()
-      vim.diagnostic.jump({ count = 1, float = true })
-    end, "Next Diagnostic")
+    map("<leader>lk", function() jump_diagnostic(-1) end, "Prev Diagnostic")
+    map("<leader>lj", function() jump_diagnostic(1) end, "Next Diagnostic")
 
     local snacks = require("snacks")
     map("gr", function() snacks.picker.lsp_references() end, "References")
     map("gi", function() snacks.picker.lsp_implementations() end, "Implementations")
     map("<leader>ls", function() snacks.picker.lsp_workspace_symbols() end, "Workspace Symbols")
-
-    pcall(vim.keymap.del, "n", "grr", { buffer = ev.buf })
-    pcall(vim.keymap.del, "n", "gri", { buffer = ev.buf })
-    pcall(vim.keymap.del, "n", "gra", { buffer = ev.buf })
-    pcall(vim.keymap.del, "n", "grn", { buffer = ev.buf })
 
     if client:supports_method("textDocument/completion") then
       vim.lsp.completion.enable(true, client.id, ev.buf, { autotrigger = true })
@@ -53,89 +59,54 @@ vim.api.nvim_create_autocmd("LspAttach", {
   end,
 })
 
-if vim.fn.executable("typescript-language-server") == 1 then
-  vim.lsp.enable("ts_ls")
-else
-  vim.api.nvim_create_autocmd("FileType", {
-    group = lsp_group,
-    pattern = { "typescript", "typescriptreact", "javascript", "javascriptreact" },
-    once = true,
-    callback = function()
-      vim.notify(
-        "typescript-language-server not found in PATH.\nnpm i -g typescript-language-server typescript",
-        vim.log.levels.WARN,
-        { title = "nvim-lspconfig" }
-      )
-    end,
-  })
-end
+local web = { "typescript", "typescriptreact", "javascript", "javascriptreact" }
+local servers = {
+  {
+    name = "ts_ls",
+    bin = "typescript-language-server",
+    ft = web,
+    hint = "npm i -g typescript-language-server typescript",
+  },
+  {
+    name = "eslint",
+    bin = "vscode-eslint-language-server",
+    ft = web,
+    hint = "npm i -g vscode-langservers-extracted",
+  },
+  {
+    name = "tailwindcss",
+    bin = "tailwindcss-language-server",
+    ft = vim.list_extend({ "html", "css" }, web),
+    hint = "npm i -g @tailwindcss/language-server",
+  },
+  {
+    name = "helm_ls",
+    bin = "helm_ls",
+    ft = { "helm", "yaml.helm-values" },
+    hint = "https://github.com/mrjosh/helm-ls",
+  },
+  { name = "zls", bin = "zls", ft = "zig", hint = "brew install zig zls" },
+}
 
-if vim.fn.executable("vscode-eslint-language-server") == 1 then
-  vim.lsp.enable("eslint")
-else
-  vim.api.nvim_create_autocmd("FileType", {
-    group = lsp_group,
-    pattern = { "typescript", "typescriptreact", "javascript", "javascriptreact" },
-    once = true,
-    callback = function()
-      vim.notify(
-        "vscode-eslint-language-server not found in PATH.\nnpm i -g vscode-langservers-extracted",
-        vim.log.levels.WARN,
-        { title = "nvim-lspconfig" }
-      )
-    end,
-  })
-end
-
-if vim.fn.executable("tailwindcss-language-server") == 1 then
-  vim.lsp.enable("tailwindcss")
-else
-  vim.api.nvim_create_autocmd("FileType", {
-    group = lsp_group,
-    pattern = { "typescript", "typescriptreact", "javascript", "javascriptreact", "html", "css" },
-    once = true,
-    callback = function()
-      vim.notify(
-        "tailwindcss-language-server not found in PATH.\nnpm i -g @tailwindcss/language-server",
-        vim.log.levels.WARN,
-        { title = "nvim-lspconfig" }
-      )
-    end,
-  })
-end
-
-if vim.fn.executable("helm_ls") == 1 then
-  vim.lsp.enable("helm_ls")
-else
-  vim.api.nvim_create_autocmd("FileType", {
-    group = lsp_group,
-    pattern = { "helm", "yaml.helm-values" },
-    once = true,
-    callback = function()
-      vim.notify(
-        "helm_ls not found in PATH.\nhttps://github.com/mrjosh/helm-ls",
-        vim.log.levels.WARN,
-        { title = "nvim-lspconfig" }
-      )
-    end,
-  })
-end
-
-if vim.fn.executable("zls") == 1 then
-  vim.lsp.enable("zls")
-else
-  vim.api.nvim_create_autocmd("FileType", {
-    group = lsp_group,
-    pattern = "zig",
-    once = true,
-    callback = function()
-      vim.notify(
-        "zls not found in PATH.\nbrew install zig zls",
-        vim.log.levels.WARN,
-        { title = "nvim-lspconfig" }
-      )
-    end,
-  })
+-- Enable a server only if its binary is installed. Otherwise say how to install it, once,
+-- the first time a file it would have handled is opened.
+for _, server in ipairs(servers) do
+  if vim.fn.executable(server.bin) == 1 then
+    vim.lsp.enable(server.name)
+  else
+    vim.api.nvim_create_autocmd("FileType", {
+      group = lsp_group,
+      pattern = server.ft,
+      once = true,
+      callback = function()
+        vim.notify(
+          server.bin .. " not found in PATH.\n" .. server.hint,
+          vim.log.levels.WARN,
+          { title = "nvim-lspconfig" }
+        )
+      end,
+    })
+  end
 end
 
 -- Only where the sqrl repo is checked out (not in most smv machines)
