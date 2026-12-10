@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""git fix-modes [--all]: give the Mac's copy of each tracked executable its mode.
+
+smolvm creates every file a machine writes as rw------- on the Mac and keeps the
+mode the machine asked for in the xattr user.containers.override_stat, which only
+the machine reads. git passes the mode when it creates a file and never calls
+chmod, so a script it checks out is 755 here and 600 on the Mac, and a commit made
+on the Mac records 755 -> 644. A chmod from the machine does reach the Mac's file,
+so this runs chmod, with the mode the machine already sees, on every file that
+
+  - the index records as 100755,
+  - is executable here (one you ran chmod -x on stays that way), and
+  - was created in a machine (it has the xattr).
+
+Without --all it repairs the worktree it runs in, with --all every worktree of
+the repo. /opt/smv/bin/git runs it after each git command that can write files,
+and setup.d/git-modes.sh runs it with --all at every start.
+"""
+import errno
+import os
+import stat
+import subprocess
+import sys
+
+GIT = "/usr/bin/git"
+XATTR = "user.containers.override_stat"
+# What a hook or a --git-dir option pins to one worktree: dropped before asking about another.
+PINNED = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX")
+
+
+def git(*args, env=None):
+    done = subprocess.run([GIT, *args], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    return done.stdout if done.returncode == 0 else b""
+
+
+def created_in_a_machine(path):
+    try:
+        os.getxattr(path, XATTR, follow_symlinks=False)
+    except OSError as e:
+        # No xattr: the Mac created the file, and its mode there is the real one.
+        # Any other error (a smolvm that hides the xattr from the machine): repair anyway.
+        return e.errno not in (errno.ENODATA, errno.ENOTSUP)
+    return True
+
+
+def fix(top, env):
+    for entry in git("-C", top, "ls-files", "-s", "-z", env=env).split(b"\0"):
+        meta, _, name = entry.partition(b"\t")
+        if not meta.startswith(b"100755 "):
+            continue
+        path = os.path.join(top, name)
+        try:
+            st = os.lstat(path)
+            if stat.S_ISREG(st.st_mode) and st.st_mode & stat.S_IXUSR and created_in_a_machine(path):
+                os.chmod(path, stat.S_IMODE(st.st_mode))
+        except OSError:
+            pass  # deleted in the worktree, or not ours to change
+
+
+def main():
+    if "--all" in sys.argv[1:]:
+        env = {k: v for k, v in os.environ.items() if k not in PINNED}
+        listed = git("worktree", "list", "--porcelain", "-z").split(b"\0")
+        tops = [line[len(b"worktree "):] for line in listed if line.startswith(b"worktree ")]
+    else:
+        env = None
+        tops = [git("rev-parse", "--show-toplevel").rstrip(b"\n")]
+    for top in tops:
+        if top:
+            fix(top, env)
+
+
+if __name__ == "__main__":
+    main()

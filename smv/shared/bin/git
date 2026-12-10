@@ -1,0 +1,46 @@
+#!/bin/sh
+# git in the machines, ahead of /usr/bin/git on PATH (setup.d/git-modes.sh links it).
+#
+# Runs the real git. After a command that can write files to a worktree it then
+# runs git-fix-modes, because a script git checks out here is rw------- on the Mac
+# and a commit made there would record it as 644 (git-fix-modes says why).
+
+# The subcommand: the first argument that is neither an option nor an option's value.
+sub=
+globals=0   # how many arguments come before it
+skip=
+for a in "$@"; do
+  if [ -n "$skip" ]; then
+    skip=
+  else
+    case $a in
+      -C|-c|--git-dir|--work-tree|--namespace|--config-env|--attr-source) skip=1 ;;
+      -*) ;;
+      *) sub=$a; break ;;
+    esac
+  fi
+  globals=$((globals + 1))
+done
+
+# These never write a tracked file to a worktree, and prompts and Claude run them
+# all the time: no repair, and no shell left waiting. Everything else, aliases
+# included, gets the repair.
+case $sub in
+  ''|add|blame|branch|cat-file|check-ignore|commit|config|credential*|describe|diff|diff-files|diff-index|diff-tree|fetch|fix-modes|for-each-ref|grep|help|log|ls-files|ls-remote|ls-tree|merge-base|name-rev|push|reflog|remote|rev-list|rev-parse|shortlog|show|show-ref|status|symbolic-ref|tag|var|version)
+    exec /usr/bin/git "$@" ;;
+esac
+
+/usr/bin/git "$@"
+rc=$?
+
+# The same -C, --git-dir and so on, so the repair lands in the repo the command ran in.
+[ "$sub" = worktree ] && all=--all || all=
+n=0
+for a in "$@"; do
+  [ "$n" -eq 0 ] && set --
+  n=$((n + 1))
+  [ "$n" -le "$globals" ] && set -- "$@" "$a"
+done
+PATH=/opt/smv/bin:$PATH /usr/bin/git "$@" fix-modes $all </dev/null >/dev/null 2>&1
+
+exit "$rc"
